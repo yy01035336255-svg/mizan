@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ميزان الكلمة</title>
+<meta name="description" content="سجل لكل وعد قطعته على نفسك لحد، وميزان بيحسب نسبة وفائك بالكلمة.">
+<meta name="theme-color" content="#FFD84D">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="shell">
+
+  <section id="authScreen" class="screen">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h1>ميزان الكلمة</h1>
+      <p class="lede">كل وعد بتقطعه لحد بيتسجل هنا. والميزان بعدها يقول: كلامك اتوفّى ولا لأ.</p>
+    </div>
+
+    <div class="card">
+      <div class="tabs" role="tablist" aria-label="دخول أو حساب جديد">
+        <button class="tab is-on" type="button" data-mode="login">دخول</button>
+        <button class="tab" type="button" data-mode="signup">حساب جديد</button>
+      </div>
+      <form id="authForm" novalidate>
+        <label for="email">الإيميل</label>
+        <input id="email" type="email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@example.com" required>
+        <label for="password">الباسورد</label>
+        <input id="password" type="password" autocomplete="current-password" dir="ltr" minlength="6" placeholder="6 حروف على الأقل" required>
+        <p id="authMsg" class="msg" role="status" aria-live="polite"></p>
+        <button id="authSubmit" class="btn btn-primary" type="submit">ادخل</button>
+      </form>
+      <p class="fine">حسابك على ميزان الكلمة بس. وعودك مش بتظهر لحد غيرك.</p>
+    </div>
+  </section>
+
+  <section id="appScreen" class="screen" hidden>
+    <header class="topbar">
+      <div class="topbar-brand"><span class="mark sm" aria-hidden="true"><i></i><i></i><i></i></span><b>ميزان الكلمة</b></div>
+      <div class="topbar-actions">
+        <span id="whoami" class="who" dir="ltr"></span>
+        <button id="signOut" class="btn btn-ghost" type="button">خروج</button>
+      </div>
+    </header>
+
+    <section class="scale" aria-label="ميزان الوفاء">
+      <div class="scale-head">
+        <span class="scale-label">نسبة الوفاء</span>
+        <span class="scale-value"><b id="scoreNum">0</b><i>%</i></span>
+      </div>
+      <div class="bar" role="img" aria-label="شريط نسبة الوفاء"><span id="barFill" class="bar-fill"></span></div>
+      <ul class="counts">
+        <li><b id="cKept">0</b><span>اتوفّى</span></li>
+        <li><b id="cBroken">0</b><span>اتفسخ</span></li>
+        <li><b id="cOpen">0</b><span>لسه مفتوح</span></li>
+      </ul>
+      <p id="scaleNote" class="scale-note">سجّل أول وعد عشان الميزان يبدأ يشتغل.</p>
+    </section>
+
+    <section class="card form-card">
+      <h2>وعد جديد</h2>
+      <form id="promiseForm" novalidate>
+        <div class="row">
+          <div class="field">
+            <label for="person">لمين</label>
+            <input id="person" maxlength="80" placeholder="اسم الشخص" required>
+          </div>
+          <div class="field">
+            <label for="due">آخر ميعاد</label>
+            <input id="due" type="date" dir="ltr">
+          </div>
+        </div>
+        <div class="field">
+          <label for="promiseText">الوعد</label>
+          <input id="promiseText" maxlength="300" placeholder="هعمل إيه بالظبط" required>
+        </div>
+        <p id="formMsg" class="msg" role="status" aria-live="polite"></p>
+        <button class="btn btn-primary" type="submit">سجّل الوعد</button>
+      </form>
+    </section>
+
+    <section class="list-wrap">
+      <div class="list-head">
+        <h2>الوعود</h2>
+        <div class="chips" role="tablist" aria-label="تصفية الوعود">
+          <button class="chip is-on" type="button" data-filter="all">الكل</button>
+          <button class="chip" type="button" data-filter="open">مفتوح</button>
+          <button class="chip" type="button" data-filter="done">محسوم</button>
+        </div>
+      </div>
+      <ul id="promiseList" class="list"></ul>
+      <p id="listEmpty" class="empty" hidden>مفيش وعود هنا لسه.</p>
+    </section>
+  </section>
+
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
