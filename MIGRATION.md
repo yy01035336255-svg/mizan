@@ -33,6 +33,9 @@ create policy mizan_promises_update on public.mizan_promises
 
 create policy mizan_promises_delete on public.mizan_promises
   for delete to authenticated using (auth.uid() = user_id);
+
+-- صلاحيات الجدول لدور المستخدمين المسجلين (الـRLS لوحده مش كفاية)
+grant select, insert, update, delete on public.mizan_promises to authenticated;
 ```
 
 ## إعدادات المصادقة
