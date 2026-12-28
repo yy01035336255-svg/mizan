@@ -6,6 +6,12 @@
 <title>ميزان الكلمة</title>
 <meta name="description" content="سجل لكل وعد قطعته على نفسك لحد، وميزان بيحسب نسبة وفائك بالكلمة.">
 <meta name="theme-color" content="#FFD84D">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ميزان الكلمة">
+<meta property="og:description" content="سجل لكل وعد قطعته على نفسك لحد، وميزان بيحسب نسبة وفائك بالكلمة.">
+<meta property="og:locale" content="ar_EG">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FFD84D'/%3E%3Crect x='15' y='34' width='8' height='16' rx='4' fill='%23141414'/%3E%3Crect x='28' y='15' width='8' height='35' rx='4' fill='%23141414'/%3E%3Crect x='41' y='25' width='8' height='25' rx='4' fill='%23141414'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -22,13 +28,13 @@
     </div>
 
     <div class="card">
-      <div class="tabs" role="tablist" aria-label="دخول أو حساب جديد">
-        <button class="tab is-on" type="button" data-mode="login">دخول</button>
-        <button class="tab" type="button" data-mode="signup">حساب جديد</button>
+      <div class="tabs" role="group" aria-label="دخول أو حساب جديد">
+        <button class="tab is-on" type="button" data-mode="login" aria-pressed="true">دخول</button>
+        <button class="tab" type="button" data-mode="signup" aria-pressed="false">حساب جديد</button>
       </div>
       <form id="authForm" novalidate>
         <label for="email">الإيميل</label>
-        <input id="email" type="email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@example.com" required>
+        <input id="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" dir="ltr" placeholder="name@example.com" required>
         <label for="password">الباسورد</label>
         <input id="password" type="password" autocomplete="current-password" dir="ltr" minlength="6" placeholder="6 حروف على الأقل" required>
         <p id="authMsg" class="msg" role="status" aria-live="polite"></p>
@@ -50,15 +56,15 @@
     <section class="scale" aria-label="ميزان الوفاء">
       <div class="scale-head">
         <span class="scale-label">نسبة الوفاء</span>
-        <span class="scale-value"><b id="scoreNum">0</b><i>%</i></span>
+        <span class="scale-value is-empty"><b id="scoreNum">لسه</b><i id="scorePct" hidden>%</i></span>
       </div>
-      <div class="bar" role="img" aria-label="شريط نسبة الوفاء"><span id="barFill" class="bar-fill"></span></div>
+      <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="نسبة الوفاء لسه محسبتش"><span id="barFill" class="bar-fill"></span></div>
       <ul class="counts">
         <li><b id="cKept">0</b><span>اتوفّى</span></li>
         <li><b id="cBroken">0</b><span>اتفسخ</span></li>
         <li><b id="cOpen">0</b><span>لسه مفتوح</span></li>
       </ul>
-      <p id="scaleNote" class="scale-note">سجّل أول وعد عشان الميزان يبدأ يشتغل.</p>
+      <p id="scaleNote" class="scale-note" aria-live="polite">سجّل أول وعد عشان الميزان يبدأ يشتغل.</p>
     </section>
 
     <section class="card form-card">
@@ -67,16 +73,17 @@
         <div class="row">
           <div class="field">
             <label for="person">لمين</label>
-            <input id="person" maxlength="80" placeholder="اسم الشخص" required>
+            <input id="person" maxlength="80" autocomplete="off" placeholder="اسم الشخص" required>
           </div>
           <div class="field">
             <label for="due">آخر ميعاد</label>
-            <input id="due" type="date" dir="ltr">
+            <input id="due" type="date" dir="ltr" autocomplete="off">
+            <p class="hint" id="dueHint" hidden></p>
           </div>
         </div>
         <div class="field">
           <label for="promiseText">الوعد</label>
-          <input id="promiseText" maxlength="300" placeholder="هعمل إيه بالظبط" required>
+          <input id="promiseText" maxlength="300" autocomplete="off" placeholder="هعمل إيه بالظبط" required>
         </div>
         <p id="formMsg" class="msg" role="status" aria-live="polite"></p>
         <button class="btn btn-primary" type="submit">سجّل الوعد</button>
@@ -86,10 +93,10 @@
     <section class="list-wrap">
       <div class="list-head">
         <h2>الوعود</h2>
-        <div class="chips" role="tablist" aria-label="تصفية الوعود">
-          <button class="chip is-on" type="button" data-filter="all">الكل</button>
-          <button class="chip" type="button" data-filter="open">مفتوح</button>
-          <button class="chip" type="button" data-filter="done">محسوم</button>
+        <div class="chips" role="group" aria-label="تصفية الوعود">
+          <button class="chip is-on" type="button" data-filter="all" aria-pressed="true">الكل</button>
+          <button class="chip" type="button" data-filter="open" aria-pressed="false">مفتوح</button>
+          <button class="chip" type="button" data-filter="done" aria-pressed="false">محسوم</button>
         </div>
       </div>
       <ul id="promiseList" class="list"></ul>
@@ -98,7 +105,8 @@
   </section>
 
 </div>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p style="text-align:center;padding:16px">الميزان محتاج جافاسكريبت شغّال في المتصفح.</p></noscript>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 </body>

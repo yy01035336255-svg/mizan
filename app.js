@@ -5,17 +5,23 @@
   var SUPABASE_KEY = "sb_publishable_sKqNWicNtGj5sVwIouiMjQ_v5X4ruyl";
   var TABLE = "mizan_promises";
 
-  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  var state = { mode: "login", filter: "all", items: [], userId: null };
+  var lib = window.supabase;
+  var sb = (lib && typeof lib.createClient === "function")
+    ? lib.createClient(SUPABASE_URL, SUPABASE_KEY)
+    : null;
+
+  var state = { mode: "login", filter: "all", items: [], userId: null, loadFailed: false };
 
   function $(id) { return document.getElementById(id); }
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
 
   function toast(text) {
     var t = $("toast");
     t.textContent = text;
     t.hidden = false;
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { t.hidden = true; }, 2600);
+    toast._t = setTimeout(function () { t.hidden = true; }, 3200);
   }
 
   function say(el, text, kind) {
@@ -25,27 +31,71 @@
 
   function todayISO() {
     var d = new Date();
-    var m = String(d.getMonth() + 1).padStart(2, "0");
-    var day = String(d.getDate()).padStart(2, "0");
-    return d.getFullYear() + "-" + m + "-" + day;
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   }
 
   function fmtDate(iso) {
     if (!iso) return "";
-    var parts = iso.split("-");
+    var parts = String(iso).split("-");
     if (parts.length !== 3) return iso;
     return parts[2] + "/" + parts[1] + "/" + parts[0];
+  }
+
+  var MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+  function fmtLong(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return iso || "";
+    var m = parseInt(p[1], 10);
+    var d = parseInt(p[2], 10);
+    return (isNaN(d) ? p[2] : d) + " " + (MONTHS[m - 1] || p[1]) + " " + p[0];
+  }
+
+  function fmtStamp(ts) {
+    if (!ts) return "";
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return "";
+    return fmtDate(d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()));
+  }
+
+  function isAuthError(err) {
+    if (!err) return false;
+    var code = String(err.code || "");
+    var msg = String(err.message || "").toLowerCase();
+    return code === "PGRST301" || code === "401" ||
+      msg.indexOf("jwt") > -1 || msg.indexOf("invalid api key") > -1 ||
+      msg.indexOf("not authenticated") > -1;
+  }
+
+  function setPressed(group, active) {
+    for (var i = 0; i < group.length; i++) {
+      group[i].setAttribute("aria-pressed", group[i] === active ? "true" : "false");
+    }
   }
 
   function setMode(mode) {
     state.mode = mode;
     var tabs = document.querySelectorAll(".tab");
+    var active = null;
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].classList.toggle("is-on", tabs[i].dataset.mode === mode);
+      if (tabs[i].dataset.mode === mode) active = tabs[i];
     }
+    setPressed(tabs, active);
     $("authSubmit").textContent = mode === "login" ? "ادخل" : "اعمل حساب";
     $("password").setAttribute("autocomplete", mode === "login" ? "current-password" : "new-password");
     say($("authMsg"), "");
+  }
+
+  function setFilter(filter) {
+    state.filter = filter;
+    var chips = document.querySelectorAll(".chip");
+    var active = null;
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].classList.toggle("is-on", chips[i].dataset.filter === filter);
+      if (chips[i].dataset.filter === filter) active = chips[i];
+    }
+    setPressed(chips, active);
   }
 
   function errText(err) {
@@ -61,15 +111,26 @@
     return "حصلت مشكلة: " + (m || "حاول تاني.");
   }
 
+  function dataErrText(err) {
+    var m = (err && err.message) ? err.message : "";
+    if (!m) return "حاول تاني.";
+    if (String(err.code || "") === "23514") return "البيانات أطول من المسموح.";
+    return m;
+  }
+
   /* ---------- auth ---------- */
 
-  $("authForm").addEventListener("submit", async function (e) {
+  var authForm = $("authForm");
+
+  authForm.addEventListener("submit", async function (e) {
     e.preventDefault();
+    if (!sb) { say($("authMsg"), "الصفحة مش قادرة توصل للسيرفر. اعمل تحديث وجرب تاني.", "err"); return; }
+
     var email = $("email").value.trim();
     var password = $("password").value;
     var btn = $("authSubmit");
-    if (!email || email.indexOf("@") < 1) { say($("authMsg"), "اكتب إيميل صح.", "err"); return; }
-    if (password.length < 6) { say($("authMsg"), "الباسورد لازم 6 حروف على الأقل.", "err"); return; }
+    if (!email || email.indexOf("@") < 1) { say($("authMsg"), "اكتب إيميل صح.", "err"); $("email").focus(); return; }
+    if (password.length < 6) { say($("authMsg"), "الباسورد لازم 6 حروف على الأقل.", "err"); $("password").focus(); return; }
 
     btn.disabled = true;
     var label = btn.textContent;
@@ -82,12 +143,16 @@
         if (r.error) throw r.error;
         await enterApp(r.data.session);
       } else {
-        var s = await sb.auth.signUp({ email: email, password: password }, { emailRedirectTo: "https://yy01035336255-svg.github.io/mizan/" });
+        var s = await sb.auth.signUp(
+          { email: email, password: password },
+          { emailRedirectTo: window.location.origin + window.location.pathname }
+        );
         if (s.error) throw s.error;
         if (s.data.session) {
           await enterApp(s.data.session);
         } else {
-          say($("authMsg"), "الحساب اتعمل. لو طلب منك تأكيد الإيميل، افتح اللينك اللي وصلك وبعدها اضغط دخول.", "ok");
+          setMode("login");
+          say($("authMsg"), "الحساب اتعمل. افتح لينك التأكيد اللي وصلك على الإيميل، وبعدها ادخل.", "ok");
         }
       }
     } catch (err) {
@@ -104,65 +169,146 @@
   }
 
   $("signOut").addEventListener("click", async function () {
-    await sb.auth.signOut();
+    var btn = this;
+    btn.disabled = true;
+    try {
+      if (sb) await sb.auth.signOut();
+    } catch (e) { /* the local session is cleared below anyway */ }
+    btn.disabled = false;
+    leaveApp("خرجت. سلام.");
+  });
+
+  function leaveApp(message, kind) {
     state.items = [];
     state.userId = null;
+    state.loadFailed = false;
+    state.filter = "all";
+    setFilter("all");
+    $("promiseList").innerHTML = "";
     $("appScreen").hidden = true;
     $("authScreen").hidden = false;
     $("password").value = "";
-    say($("authMsg"), "خرجت. سلام.", "ok");
-  });
+    $("person").value = "";
+    $("promiseText").value = "";
+    $("due").value = "";
+    say($("formMsg"), "");
+    setMode("login");
+    updateDueLabel();
+    if (message) say($("authMsg"), message, kind || "ok");
+  }
 
   async function enterApp(session) {
     if (!session || !session.user) return;
     state.userId = session.user.id;
+    state.items = [];
+    state.loadFailed = false;
+    state.filter = "all";
+    setFilter("all");
     $("whoami").textContent = session.user.email || "";
+    $("whoami").title = session.user.email || "";
     $("authScreen").hidden = true;
     $("appScreen").hidden = false;
     say($("authMsg"), "");
+    say($("formMsg"), "");
     $("password").value = "";
     await load();
   }
 
   /* ---------- data ---------- */
 
+  async function expireSession() {
+    try { if (sb) await sb.auth.signOut(); } catch (e) { /* ignore */ }
+    leaveApp("انتهت الجلسة. ادخل تاني.", "err");
+  }
+
   async function load() {
-    var r = await sb.from(TABLE).select("id,person,promise,due_on,status,created_at,resolved_at").order("created_at", { ascending: false });
-    if (r.error) {
-      toast("مش قادر أجيب الوعود: " + r.error.message);
-      state.items = [];
-    } else {
-      state.items = r.data || [];
+    if (!sb) return;
+    var r;
+    try {
+      r = await sb.from(TABLE)
+        .select("id,person,promise,due_on,status,created_at,resolved_at")
+        .order("created_at", { ascending: false });
+    } catch (e) {
+      r = { error: e };
     }
+    if (r.error) {
+      if (isAuthError(r.error)) { await expireSession(); return; }
+      state.loadFailed = true;
+      state.items = [];
+      render();
+      toast("مش قادر أجيب الوعود: " + dataErrText(r.error));
+      return;
+    }
+    state.loadFailed = false;
+    state.items = r.data || [];
     render();
   }
 
-  $("promiseForm").addEventListener("submit", async function (e) {
+  var promiseForm = $("promiseForm");
+
+  function updateDueLabel() {
+    var v = $("due").value;
+    var hint = $("dueHint");
+    hint.hidden = !v;
+    hint.textContent = v ? "الميعاد: " + fmtLong(v) : "";
+  }
+  $("due").addEventListener("change", updateDueLabel);
+  $("due").addEventListener("input", updateDueLabel);
+
+  promiseForm.addEventListener("submit", async function (e) {
     e.preventDefault();
+    if (!sb) { say($("formMsg"), "الصفحة مش قادرة توصل للسيرفر. اعمل تحديث وجرب تاني.", "err"); return; }
+
     var person = $("person").value.trim();
     var text = $("promiseText").value.trim();
     var due = $("due").value || null;
-    if (!person) { say($("formMsg"), "اكتب اسم الشخص.", "err"); return; }
-    if (!text) { say($("formMsg"), "اكتب الوعد نفسه.", "err"); return; }
+    if (!person) { say($("formMsg"), "اكتب اسم الشخص.", "err"); $("person").focus(); return; }
+    if (!text) { say($("formMsg"), "اكتب الوعد نفسه.", "err"); $("promiseText").focus(); return; }
     if (!state.userId) { say($("formMsg"), "لازم تدخل الأول.", "err"); return; }
 
     say($("formMsg"), "");
-    var btn = this.querySelector("button[type=submit]");
+    var btn = promiseForm.querySelector("button[type=submit]");
     btn.disabled = true;
-    var r = await sb.from(TABLE).insert({ user_id: state.userId, person: person, promise: text, due_on: due });
+    var r;
+    try {
+      r = await sb.from(TABLE).insert({ user_id: state.userId, person: person, promise: text, due_on: due });
+    } catch (err) {
+      r = { error: err };
+    }
     btn.disabled = false;
 
-    if (r.error) { say($("formMsg"), "مش قادر أسجل الوعد: " + r.error.message, "err"); return; }
+    if (r.error) {
+      if (isAuthError(r.error)) { await expireSession(); return; }
+      say($("formMsg"), "مش قادر أسجل الوعد: " + dataErrText(r.error), "err");
+      return;
+    }
     $("person").value = "";
     $("promiseText").value = "";
     $("due").value = "";
+    updateDueLabel();
     toast("اتسجل. متنساه.");
+    $("person").focus();
     await load();
   });
 
-  async function resolve(id, status) {
-    var r = await sb.from(TABLE).update({ status: status, resolved_at: new Date().toISOString() }).eq("id", id);
-    if (r.error) { toast("مش قادر أحدّث: " + r.error.message); return; }
+  async function resolve(id, status, btn, other) {
+    btn.disabled = true;
+    other.disabled = true;
+    var r;
+    try {
+      r = await sb.from(TABLE)
+        .update({ status: status, resolved_at: new Date().toISOString() })
+        .eq("id", id);
+    } catch (err) {
+      r = { error: err };
+    }
+    if (r.error) {
+      btn.disabled = false;
+      other.disabled = false;
+      if (isAuthError(r.error)) { await expireSession(); return; }
+      toast("مش قادر أحدّث: " + dataErrText(r.error));
+      return;
+    }
     toast(status === "kept" ? "اتحسب لك وفاء." : "اتحسبت عليك.");
     await load();
   }
@@ -170,14 +316,29 @@
   var chips = document.querySelectorAll(".chip");
   for (var c = 0; c < chips.length; c++) {
     chips[c].addEventListener("click", function () {
-      state.filter = this.dataset.filter;
-      var all = document.querySelectorAll(".chip");
-      for (var k = 0; k < all.length; k++) all[k].classList.toggle("is-on", all[k] === this);
+      setFilter(this.dataset.filter);
       render();
     });
   }
 
   /* ---------- render ---------- */
+
+  function order(items) {
+    return items.slice().sort(function (a, b) {
+      var ao = a.status === "open" ? 0 : 1;
+      var bo = b.status === "open" ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      if (ao === 0) {
+        if (a.due_on && b.due_on) return a.due_on < b.due_on ? -1 : (a.due_on > b.due_on ? 1 : 0);
+        if (a.due_on) return -1;
+        if (b.due_on) return 1;
+        return 0;
+      }
+      var ax = String(a.resolved_at || a.created_at || "");
+      var bx = String(b.resolved_at || b.created_at || "");
+      return ax < bx ? 1 : (ax > bx ? -1 : 0);
+    });
+  }
 
   function render() {
     var kept = 0, broken = 0, open = 0, late = 0;
@@ -192,35 +353,73 @@
     });
     var decided = kept + broken;
     var score = decided ? Math.round((kept / decided) * 100) : 0;
+    var hasScore = decided > 0;
 
-    $("scoreNum").textContent = String(score);
-    $("barFill").style.width = score + "%";
+    $("scoreNum").textContent = hasScore ? String(score) : "لسه";
+    $("scoreNum").parentNode.classList.toggle("is-empty", !hasScore);
+    $("scorePct").hidden = !hasScore;
+    $("barFill").style.width = (hasScore ? score : 0) + "%";
+    $("bar").setAttribute("aria-valuenow", hasScore ? String(score) : "0");
+    $("bar").setAttribute("aria-label", hasScore ? "نسبة الوفاء " + score + " بالمئة" : "نسبة الوفاء لسه محسبتش");
     $("cKept").textContent = String(kept);
     $("cBroken").textContent = String(broken);
     $("cOpen").textContent = String(open);
 
     var note;
-    if (!state.items.length) note = "سجّل أول وعد عشان الميزان يبدأ يشتغل.";
-    else if (!decided) note = "لسه محسمتش ولا وعد. الميزان بيبدأ يحسب أول ما تحسم.";
-    else if (late) note = "وفّيت " + kept + " من " + decided + " وعد محسوم، وعندك " + late + " وعد فات ميعاده.";
-    else note = "وفّيت " + kept + " من " + decided + " وعد محسوم.";
+    if (state.loadFailed) {
+      note = "الوعود مش ظاهرة دلوقتي. جرّب تحميلها تاني.";
+    } else if (!state.items.length) {
+      note = "سجّل أول وعد عشان الميزان يبدأ يشتغل.";
+    } else if (late) {
+      note = "عندك " + late + (late === 1 ? " وعد فات ميعاده." : " وعود فات ميعادها.") +
+        (decided ? " وفّيت " + kept + " من " + decided + " وعد محسوم." : "");
+    } else if (!decided) {
+      note = "لسه محسمتش ولا وعد. الميزان بيبدأ يحسب أول ما تحسم.";
+    } else {
+      note = "وفّيت " + kept + " من " + decided + " وعد محسوم.";
+    }
     $("scaleNote").textContent = note;
 
     var list = $("promiseList");
     list.innerHTML = "";
-    var shown = state.items.filter(function (it) {
+
+    if (state.loadFailed) {
+      var errLi = document.createElement("li");
+      errLi.className = "item is-error";
+      var errTextEl = document.createElement("p");
+      errTextEl.className = "item-text";
+      errTextEl.textContent = "مش قادر أجيب الوعود من السيرفر.";
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-ghost";
+      retry.textContent = "جرّب تاني";
+      retry.addEventListener("click", function () {
+        retry.disabled = true;
+        retry.textContent = "بيحاول...";
+        load();
+      });
+      errLi.appendChild(errTextEl);
+      errLi.appendChild(retry);
+      list.appendChild(errLi);
+      $("listEmpty").hidden = true;
+      return;
+    }
+
+    var shown = order(state.items).filter(function (it) {
       if (state.filter === "open") return it.status === "open";
       if (state.filter === "done") return it.status !== "open";
       return true;
     });
 
     $("listEmpty").hidden = shown.length > 0;
-    $("listEmpty").textContent = state.filter === "open" ? "مفيش وعود مفتوحة." : (state.filter === "done" ? "مفيش وعود محسومة لسه." : "مفيش وعود هنا لسه.");
+    $("listEmpty").textContent = state.filter === "open"
+      ? "مفيش وعود مفتوحة."
+      : (state.filter === "done" ? "مفيش وعود محسومة لسه." : "مفيش وعود هنا لسه.");
 
     shown.forEach(function (it) {
       var li = document.createElement("li");
-      li.className = "item";
       var isLate = it.status === "open" && it.due_on && it.due_on < today;
+      li.className = "item";
       if (it.status === "kept") li.className = "item is-kept";
       else if (it.status === "broken") li.className = "item is-broken";
       else if (isLate) li.className = "item is-late";
@@ -230,10 +429,17 @@
       var person = document.createElement("span");
       person.className = "person";
       person.textContent = it.person;
+      person.title = it.person;
       var when = document.createElement("span");
       when.className = "when";
-      if (it.due_on) when.textContent = fmtDate(it.due_on) + (isLate ? " · متأخر" : "");
+      if (it.due_on) when.textContent = fmtDate(it.due_on);
       top.appendChild(person);
+      if (isLate) {
+        var lateTag = document.createElement("b");
+        lateTag.className = "late-tag";
+        lateTag.textContent = "متأخر";
+        top.appendChild(lateTag);
+      }
       if (it.due_on) top.appendChild(when);
 
       var body = document.createElement("p");
@@ -250,19 +456,20 @@
         bKept.type = "button";
         bKept.className = "btn btn-kept";
         bKept.textContent = "وفّيت";
-        bKept.addEventListener("click", function () { bKept.disabled = true; resolve(it.id, "kept"); });
         var bBroken = document.createElement("button");
         bBroken.type = "button";
         bBroken.className = "btn btn-broken";
         bBroken.textContent = "فسخت";
-        bBroken.addEventListener("click", function () { bBroken.disabled = true; resolve(it.id, "broken"); });
+        bKept.addEventListener("click", function () { resolve(it.id, "kept", bKept, bBroken); });
+        bBroken.addEventListener("click", function () { resolve(it.id, "broken", bBroken, bKept); });
         actions.appendChild(bKept);
         actions.appendChild(bBroken);
         li.appendChild(actions);
       } else {
         var tag = document.createElement("span");
         tag.className = "state-tag " + it.status;
-        tag.textContent = it.status === "kept" ? "اتوفّى" : "اتفسخ";
+        var stamp = fmtStamp(it.resolved_at);
+        tag.textContent = (it.status === "kept" ? "اتوفّى" : "اتفسخ") + (stamp ? " · " + stamp : "");
         li.appendChild(tag);
       }
 
@@ -272,16 +479,34 @@
 
   /* ---------- boot ---------- */
 
+  if (!sb) {
+    say($("authMsg"), "مش قادر أحمّل مكتبة الاتصال. اتأكد من الإنترنت واعمل تحديث للصفحة.", "err");
+    $("authSubmit").disabled = true;
+    $("authSubmit").textContent = "الصفحة مش جاهزة";
+    return;
+  }
+
+  $("authSubmit").disabled = true;
+  var bootTimer = setTimeout(function () { $("authSubmit").disabled = false; }, 6000);
   sb.auth.getSession().then(function (r) {
-    var s = r.data ? r.data.session : null;
+    clearTimeout(bootTimer);
+    $("authSubmit").disabled = false;
+    var s = (r && r.data) ? r.data.session : null;
     if (s) enterApp(s);
     else { $("authScreen").hidden = false; setMode("login"); }
+  }).catch(function () {
+    clearTimeout(bootTimer);
+    $("authSubmit").disabled = false;
+    $("authScreen").hidden = false;
+    setMode("login");
+    say($("authMsg"), "مش قادر أتأكد من الجلسة. جرب تحديث الصفحة.", "err");
   });
 
   sb.auth.onAuthStateChange(function (event, session) {
     if (event === "SIGNED_OUT") {
-      $("appScreen").hidden = true;
-      $("authScreen").hidden = false;
+      if (state.userId) leaveApp("");
+    } else if (event === "TOKEN_REFRESHED" && !session) {
+      expireSession();
     }
   });
 })();

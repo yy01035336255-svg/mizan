@@ -1,8 +1,8 @@
 # MIGRATION — ميزان الكلمة
 
-كامل الـSQL اللي اتشغّل على مشروع Supabase `mr. youssef 1` (`mbetcmjxwarfgwctxiqb`).
+كامل الـSQL اللي بيتشغّل على قاعدة البيانات مرة واحدة عند التجهيز.
 
-**إضافة بحتة (additive only):** جدول جديد واحد ببادئة `mizan_`، فهارسه، وسياسات RLS خاصة بيه. مفيش أي `alter` أو `drop` على أي جدول أو policy موجود، ومفيش أي لمس لمشروع «قلب الأسد».
+**إضافة بحتة (additive only):** جدول جديد واحد ببادئة `mizan_`، فهارسه، وسياسات وصول خاصة بيه. مفيش أي `alter` أو `drop` على أي جدول أو policy موجود، ومفيش أي لمس لأي مشروع تاني.
 
 ```sql
 create table if not exists public.mizan_promises (
@@ -40,8 +40,8 @@ grant select, insert, update, delete on public.mizan_promises to authenticated;
 
 ## إعدادات المصادقة
 
-- أضفنا redirect URL واحد للـallow list: `https://yy01035336255-svg.github.io/mizan/**` (إضافة، بدون تغيير Site URL).
-- `Confirm email` سايب زي ما هو (مفعّل) — الحساب الجديد بيتأكد من لينك الإيميل وبعدها بيدخل.
+- رابط رجوع الموقع (redirect URL) مضاف لقائمة السماح في إعدادات المصادقة، وبدون تغيير Site URL.
+- `Confirm email` مفعّل: الحساب الجديد بيتأكد من لينك الإيميل وبعدها بيدخل.
 
 ## التراجع
 
